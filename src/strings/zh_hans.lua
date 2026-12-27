@@ -4,7 +4,7 @@ return {
   feedback = "反馈",
   flash = "光效",
   flash_summary = "一道光从上到下扫过屏幕",
-  notifications_off = "Android 设置中已关闭 Kirizuku 的通知。",
+  notifications_off = "Android 设置中已关闭 kirizuku 的通知。",
   notify = "通知",
   notify_summary = "预览每张截图，点按即可打开",
   png_screenshots = "PNG 截图",

@@ -4,7 +4,7 @@ return {
   feedback = "Feedback",
   flash = "Light sweep",
   flash_summary = "A band of light down the screen",
-  notifications_off = "Notifications are turned off for Kirizuku in Android's settings.",
+  notifications_off = "Notifications are turned off for kirizuku in Android's settings.",
   notify = "Notification",
   notify_summary = "Preview each screenshot, tap to open it",
   png_screenshots = "PNG screenshots",
