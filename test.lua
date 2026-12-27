@@ -140,6 +140,20 @@ return {
     end)
   end,
 
+  ["each screenshot has a notification of its own"] = function(t)
+    local count = 0
+    with_phone(t, {
+      ["screenshot.take"] = function()
+        count = count + 1
+        return { uri = "u:" .. count, name = count .. ".png", width_px = 1, height_px = 2 }
+      end,
+    }, function(_, phone)
+      ext.on_shortcut { event = "power_volume_down" }
+      ext.on_shortcut { event = "power_volume_down" }
+      t.eq(phone.shown[1].id ~= phone.shown[2].id, true)
+    end)
+  end,
+
   ["the light and the sound are on until switched off"] = function(t)
     with_phone(t, {}, function(host, phone)
       ext.on_shortcut { event = "power_volume_down" }

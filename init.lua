@@ -7,7 +7,6 @@ local EVENT_CHOICES = { EVENT.power_volume_down, EVENT.volume_up_down }
 -- What tells that a screenshot was taken: each is a setting, a switch and a pair of texts of that name.
 local CUES = { "notify", "flash", "sound" }
 local EVENT_PREF = "event"
-local NOTIFICATION = "taken"
 
 local function pref(key, fallback)
   local value = kiri.value(kiri.prefs.get { key = key })
@@ -54,7 +53,7 @@ local function take()
   local shot = taken.value
   if not pref("notify", true) then return end
   kiri.notifications.show {
-    id = NOTIFICATION,
+    id = shot.name,
     title = t("saved"),
     text = t("saved_detail", shot.width_px, shot.height_px),
     image_uri = shot.uri,
