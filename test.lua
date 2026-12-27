@@ -1,17 +1,13 @@
 local ext = require("init")
 
-local SHOT = {
-  uri = "content://media/1",
-  path = "/sdcard/DCIM/Screenshots/a.png",
-  name = "a.png",
-  width_px = 1080,
-  height_px = 2400,
-  size_bytes = 9,
-}
+local SHOT = { stream = 1, name = "a.png", width_px = 1080, height_px = 2400 }
+local SAVED = { uri = "content://media/1", name = "a.png" }
+local STORED = { uri = "content://kiri/a.png", name = "a.png" }
 
 -- Mounts the extension over a phone that remembers its shortcut and settings.
 local function with_phone(t, overrides, fn)
-  local phone = { events = {}, prefs = {}, shown = {}, taken = 0, always_allowed = true }
+  local phone =
+    { events = {}, prefs = {}, shown = {}, taken = 0, always_allowed = true, stored = {} }
   t.with_host(function(namespace, name, args)
     local path = namespace .. "." .. name
     if overrides[path] then return overrides[path](phone, args) end
@@ -31,6 +27,20 @@ local function with_phone(t, overrides, fn)
       phone.taken = phone.taken + 1
       phone.cues = args
       return SHOT
+    elseif path == "gallery.save" then
+      phone.saved = args
+      return SAVED
+    elseif path == "storage.write" then
+      phone.kept = args
+      return STORED
+    elseif path == "storage.list" then
+      return t.page(phone.stored)
+    elseif path == "storage.delete" then
+      for i = #phone.stored, 1, -1 do
+        if phone.stored[i].name == args.names[1] then table.remove(phone.stored, i) end
+      end
+    elseif path == "storage.share" then
+      phone.shared = args.names[1]
     elseif path == "notifications.status" then
       return { allowed = true }
     elseif path == "notifications.show" then
@@ -113,6 +123,58 @@ return {
     end)
   end,
 
+  ["only where it is kept and the editor tell a stealth screenshot from another"] = function(t)
+    with_phone(t, {}, function(host, phone)
+      ext.on_shortcut { event = "power_volume_down" }
+      t.deep_eq(phone.saved, { name = "a.png", folder = "DCIM/Screenshots", stream = 1 })
+      t.eq(phone.kept, nil)
+      phone.saved = nil
+      change(host, "stealth", true)
+      ext.on_shortcut { event = "power_volume_down" }
+      t.deep_eq(phone.kept, { name = "a.png", stream = 1 })
+      t.eq(phone.saved, nil)
+      t.eq(phone.shown[2].title, strings.saved_stealth)
+      t.eq(phone.shown[2].edit_uri, nil)
+      t.eq(phone.shown[2].share_uri, STORED.uri)
+    end)
+  end,
+
+  ["one that could not be saved says why and shows no notification"] = function(t)
+    with_phone(t, {
+      ["gallery.save"] = function()
+        return t.fail("failed", "no room")
+      end,
+    }, function(host, phone)
+      ext.on_shortcut { event = "power_volume_down" }
+      t.eq(host.toasts[1], "Screenshot failed: no room")
+      t.eq(#phone.shown, 0)
+    end)
+  end,
+
+  ["stealth screenshots are looked through, shared and deleted"] = function(t)
+    with_phone(t, {
+      ["app.opened"] = function(phone)
+        return phone.opened
+      end,
+    }, function(host, phone)
+      phone.stored = { { uri = "u:2", name = "b.png" }, { uri = "u:1", name = "a.png" } }
+      phone.opened = { action = "view", files = { { uri = "u:2", name = "b.png" } }, refused = {} }
+      host.send(ext, { type = "resume" })
+      t.eq(host.view(ext).viewer.index, 1)
+      change(host, "viewer", 2)
+      host.send(ext, { type = "click", id = "share" })
+      t.eq(phone.shared, "a.png")
+      phone.opened = nil
+      host.send(ext, { type = "click", id = "delete" })
+      t.eq(#phone.stored, 1)
+      t.eq(host.view(ext).viewer, nil)
+      host.send(ext, { type = "click", id = "shot:u:2" })
+      t.eq(host.view(ext).viewer.index, 1)
+      host.send(ext, { type = "click", id = "viewer:close" })
+      t.eq(host.view(ext).viewer, nil)
+    end)
+  end,
+
   ["other buttons are kept while off, and used at once while on"] = function(t)
     with_phone(t, {}, function(host, phone)
       host.send(ext, { type = "click", id = "event:volume_up_down" })
@@ -128,11 +190,11 @@ return {
     with_phone(t, {}, function(host, phone)
       ext.on_shortcut { event = "power_volume_down" }
       t.eq(phone.taken, 1)
-      t.eq(phone.shown[1].image_uri, SHOT.uri)
-      t.eq(phone.shown[1].open_uri, SHOT.uri)
-      t.eq(phone.shown[1].share_uri, SHOT.uri)
-      t.eq(phone.shown[1].edit_uri, SHOT.uri)
-      t.eq(phone.shown[1].delete_uri, SHOT.uri)
+      t.eq(phone.shown[1].image_uri, SAVED.uri)
+      t.eq(phone.shown[1].open_uri, SAVED.uri)
+      t.eq(phone.shown[1].share_uri, SAVED.uri)
+      t.eq(phone.shown[1].edit_uri, SAVED.uri)
+      t.eq(phone.shown[1].delete_uri, SAVED.uri)
       change(host, "notify", false)
       ext.on_shortcut { event = "power_volume_down" }
       t.eq(phone.taken, 2)
@@ -145,7 +207,7 @@ return {
     with_phone(t, {
       ["screenshot.take"] = function()
         count = count + 1
-        return { uri = "u:" .. count, name = count .. ".png", width_px = 1, height_px = 2 }
+        return { stream = count, name = count .. ".png", width_px = 1, height_px = 2 }
       end,
     }, function(_, phone)
       ext.on_shortcut { event = "power_volume_down" }

@@ -7,6 +7,9 @@ local EVENT_CHOICES = { EVENT.power_volume_down, EVENT.volume_up_down }
 -- What tells that a screenshot was taken: each is a setting, a switch and a pair of texts of that name.
 local CUES = { "notify", "sound" }
 local EVENT_PREF = "event"
+local STEALTH_PREF = "stealth"
+local GALLERY_FOLDER = "DCIM/Screenshots"
+local PAGE_ROWS = 256
 
 local function pref(key, fallback)
   local value = kiri.value(kiri.prefs.get { key = key })
@@ -35,6 +38,25 @@ local function read_status(state)
     state[cue] = pref(cue, true)
   end
   state.may_notify = notifications.allowed == true
+  state.stealth = pref(STEALTH_PREF, false)
+  local page = kiri.value(kiri.storage.list { limit = PAGE_ROWS }, { items = {}, total = 0 })
+  state.shots = page.items
+  state.shots_total = page.total
+  return state
+end
+
+local function index_of(shots, uri)
+  for i, shot in ipairs(shots) do
+    if shot.uri == uri then return i end
+  end
+  return nil
+end
+
+-- The picture that the notification was tapped for.
+local function show_opened(state)
+  local opened = kiri.value(kiri.app.opened())
+  local file = opened and opened.files[1]
+  if file and index_of(state.shots, file.uri) then state.viewing = file.uri end
   return state
 end
 
@@ -44,23 +66,32 @@ local function commit_status(busy)
   kiri.commit(state)
 end
 
+-- Where the picture goes is all that a stealth screenshot differs in.
+local function save(shot, stealth)
+  if stealth then return kiri.storage.write { name = shot.name, stream = shot.stream } end
+  return kiri.gallery.save { name = shot.name, folder = GALLERY_FOLDER, stream = shot.stream }
+end
+
 local function take()
+  local stealth = pref(STEALTH_PREF, false)
   local taken = kiri.screenshot.take { sound = pref("sound", true) }
-  if not taken.ok then
-    kiri.toast(t("failed", taken.error.message))
+  local saved = taken.ok and save(taken.value, stealth) or taken
+  if not saved.ok then
+    kiri.toast(t("failed", saved.error.message))
     return
   end
-  local shot = taken.value
+  local shot, file = taken.value, saved.value
   if not pref("notify", true) then return end
   kiri.notifications.show {
     id = shot.name,
-    title = t("saved"),
+    title = t(stealth and "saved_stealth" or "saved"),
     text = t("saved_detail", shot.width_px, shot.height_px),
-    image_uri = shot.uri,
-    open_uri = shot.uri,
-    share_uri = shot.uri,
-    edit_uri = shot.uri,
-    delete_uri = shot.uri,
+    image_uri = file.uri,
+    open_uri = file.uri,
+    share_uri = file.uri,
+    -- An editor would write its result where every app sees it.
+    edit_uri = not stealth and file.uri or nil,
+    delete_uri = file.uri,
   }
 end
 
@@ -88,6 +119,48 @@ local function choose_event(state, event)
     kiri.prefs.set { key = EVENT_PREF, value = event }
     if state.enabled then listen(event) end
   end)
+end
+
+local function call(run, shot)
+  kiri.spawn(function()
+    local result = run { names = { shot.name } }
+    if not result.ok then kiri.toast(result.error.message) end
+    local state = read_status(kiri.state())
+    if state.viewing and not index_of(state.shots, state.viewing) then state.viewing = nil end
+    kiri.commit(state)
+  end)
+end
+
+local function viewer(state)
+  local index = state.viewing and index_of(state.shots, state.viewing)
+  if not index then return nil end
+  local pictures = {}
+  for i, shot in ipairs(state.shots) do
+    pictures[i] = { source = shot.uri, title = shot.name }
+  end
+  return ui.image_viewer {
+    id = "viewer",
+    pictures = pictures,
+    index = index,
+    actions = {
+      { id = "share", label = t("share"), icon = "outlined.share" },
+      { id = "delete", label = t("delete"), icon = "outlined.delete_outline" },
+    },
+  }
+end
+
+local function stealth_rows(state)
+  local rows = {}
+  for i, shot in ipairs(state.shots) do
+    rows[i] = ui.list_item {
+      id = "shot:" .. shot.uri,
+      headline = shot.name,
+      max_lines = 1,
+      icon = "outlined.image",
+      thumbnail = shot.uri,
+    }
+  end
+  return rows
 end
 
 local function view(state)
@@ -126,6 +199,20 @@ local function view(state)
     items[#items + 1] = ui.note { text = t("volume_moves") }
   end
 
+  items[#items + 1] = ui.segmented_card {
+    child = ui.switch {
+      id = "stealth",
+      label = t("stealth"),
+      supporting = t("stealth_summary"),
+      checked = state.stealth,
+    },
+  }
+  if state.stealth and state.enabled and state.event == EVENT.power_volume_down then
+    if not state.system_waits then
+      items[#items + 1] = ui.note { text = t("stealth_system_too") }
+    end
+  end
+
   items[#items + 1] = ui.section_header { text = t("feedback") }
   local cues = {}
   for i, cue in ipairs(CUES) do
@@ -141,11 +228,19 @@ local function view(state)
     items[#items + 1] = ui.note { text = t("notifications_off") }
   end
   items[#items + 1] = ui.button { id = "take", label = t("take_now"), enabled = ready }
-  items[#items + 1] = ui.note { text = t("saved_where") .. "\n" .. t("protected") }
+  items[#items + 1] = ui.note {
+    text = t(state.stealth and "saved_where_stealth" or "saved_where") .. "\n" .. t("protected"),
+  }
+
+  if state.shots_total > 0 then
+    items[#items + 1] = ui.section_header { text = t("stealth_shots", state.shots_total) }
+    items[#items + 1] = ui.segmented_column { items = stealth_rows(state) }
+  end
 
   return ui.screen {
     top_bar = ui.top_bar { title = t("title"), back = true },
     body = ui.list { spacing_dp = 13, items = items },
+    viewer = viewer(state),
   }
 end
 
@@ -157,16 +252,36 @@ return {
   on_shortcut = take,
 
   init = function()
-    return read_status { busy = false }
+    return show_opened(read_status { busy = false })
   end,
 
   update = function(state, event)
-    if event.type == "resume" then return read_status(state) end
+    if event.type == "resume" then return show_opened(read_status(state)) end
     if event.type == "click" then
       if event.id == "take" then return run(state, take) end
+      if event.id == "viewer:close" then
+        state.viewing = nil
+        return state
+      end
+      if event.id == "share" and state.viewing then
+        call(kiri.storage.share, state.shots[index_of(state.shots, state.viewing)])
+        return state
+      end
+      if event.id == "delete" and state.viewing then
+        call(kiri.storage.delete, state.shots[index_of(state.shots, state.viewing)])
+        return state
+      end
+      local shot = string.match(event.id, "^shot:(.+)$")
+      if shot then
+        state.viewing = shot
+        return state
+      end
       local chosen = string.match(event.id, "^event:(.+)$")
       if chosen then return choose_event(state, chosen) end
-    elseif event.type == "change" and is_cue(event.id) then
+    elseif event.type == "change" and event.id == "viewer" then
+      local shot = state.shots[event.value]
+      if state.viewing and shot then state.viewing = shot.uri end
+    elseif event.type == "change" and (is_cue(event.id) or event.id == STEALTH_PREF) then
       state[event.id] = event.value == true
       kiri.prefs.set { key = event.id, value = state[event.id] }
     elseif event.type == "change" and event.id == "enabled" then
