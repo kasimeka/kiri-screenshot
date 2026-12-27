@@ -2,8 +2,6 @@ return {
   always_allow = "Screenshots only work outside this screen with “Always allow”. Turn this off and on again to choose it.",
   failed = "Screenshot failed: {1}",
   feedback = "Feedback",
-  flash = "Flash",
-  flash_summary = "The screen turns white for a moment",
   notifications_off = "Notifications are turned off for kirizuku in Android's settings.",
   notify = "Notification",
   notify_summary = "Preview each screenshot, tap to open it",

@@ -154,15 +154,12 @@ return {
     end)
   end,
 
-  ["the light and the sound are on until switched off"] = function(t)
+  ["the sound is on until switched off"] = function(t)
     with_phone(t, {}, function(host, phone)
       ext.on_shortcut { event = "power_volume_down" }
-      t.eq(phone.cues.flash, true)
       t.eq(phone.cues.sound, true)
-      change(host, "flash", false)
       change(host, "sound", false)
       ext.on_shortcut { event = "power_volume_down" }
-      t.eq(phone.cues.flash, false)
       t.eq(phone.cues.sound, false)
     end)
   end,

@@ -5,7 +5,7 @@ local EVENT = kiri.shortcuts.event
 local EVENT_CHOICES = { EVENT.power_volume_down, EVENT.volume_up_down }
 
 -- What tells that a screenshot was taken: each is a setting, a switch and a pair of texts of that name.
-local CUES = { "notify", "flash", "sound" }
+local CUES = { "notify", "sound" }
 local EVENT_PREF = "event"
 
 local function pref(key, fallback)
@@ -45,7 +45,7 @@ local function commit_status(busy)
 end
 
 local function take()
-  local taken = kiri.screenshot.take { sound = pref("sound", true), flash = pref("flash", true) }
+  local taken = kiri.screenshot.take { sound = pref("sound", true) }
   if not taken.ok then
     kiri.toast(t("failed", taken.error.message))
     return
