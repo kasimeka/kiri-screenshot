@@ -29,7 +29,7 @@ local function read_status(state)
   local screenshot = kiri.value(kiri.screenshot.status(), {})
   local notifications = kiri.value(kiri.notifications.status(), {})
   local listening_for = (shortcut.events or {})[1]
-  state.enabled = listening_for ~= nil
+  state.listening = listening_for ~= nil
   state.event = listening_for or pref(EVENT_PREF, EVENT.power_volume_down)
   state.system_waits = shortcut.system_action_waits == true
   state.shizuku_running = screenshot.shizuku_running == true
@@ -112,12 +112,18 @@ local function run(state, work)
   return state
 end
 
+local function listen_now(state)
+  return run(state, function()
+    listen(state.event)
+  end)
+end
+
 local function choose_event(state, event)
   if state.event == event then return state end
   state.event = event
   return run(state, function()
     kiri.prefs.set { key = EVENT_PREF, value = event }
-    if state.enabled then listen(event) end
+    listen(event)
   end)
 end
 
@@ -149,6 +155,17 @@ local function viewer(state)
   }
 end
 
+-- Only here: the notification's own Delete is for a picture that was just taken, and asks nothing.
+local function delete_dialog(state)
+  if not state.deleting then return nil end
+  return ui.confirm_dialog {
+    id = "delete_dialog",
+    title = t("delete_title"),
+    message = t("delete_message", state.deleting),
+    confirm_label = t("delete"),
+  }
+end
+
 local function stealth_rows(state)
   local rows = {}
   for i, shot in ipairs(state.shots) do
@@ -167,17 +184,9 @@ local function view(state)
   local ready = state.shizuku_running and not state.busy
   local items = {}
   if not state.shizuku_running then items[#items + 1] = ui.note { text = t("shizuku_stopped") } end
-  items[#items + 1] = ui.segmented_card {
-    child = ui.switch {
-      id = "enabled",
-      label = t("png_screenshots"),
-      supporting = t(state.event),
-      checked = state.enabled,
-      enabled = state.enabled and not state.busy or ready,
-    },
-  }
-  if state.enabled and not state.always_allowed then
+  if ready and not (state.listening and state.always_allowed) then
     items[#items + 1] = ui.note { text = t("always_allow") }
+    items[#items + 1] = ui.button { id = "allow", label = t("allow") }
   end
 
   items[#items + 1] = ui.section_header { text = t("shortcut") }
@@ -187,13 +196,13 @@ local function view(state)
       id = "event:" .. event,
       label = t(event),
       selected = state.event == event,
-      enabled = not state.busy and (state.shizuku_running or not state.enabled),
+      enabled = ready,
     }
   end
   items[#items + 1] = ui.segmented_column { items = choices }
   if state.system_waits then
     items[#items + 1] = ui.note { text = t("system_waits") }
-  elseif state.enabled and state.event == EVENT.power_volume_down then
+  elseif state.listening and state.event == EVENT.power_volume_down then
     items[#items + 1] = ui.note { text = t("system_too") }
   elseif state.event == EVENT.volume_up_down then
     items[#items + 1] = ui.note { text = t("volume_moves") }
@@ -207,7 +216,7 @@ local function view(state)
       checked = state.stealth,
     },
   }
-  if state.stealth and state.enabled and state.event == EVENT.power_volume_down then
+  if state.stealth and state.listening and state.event == EVENT.power_volume_down then
     if not state.system_waits then
       items[#items + 1] = ui.note { text = t("stealth_system_too") }
     end
@@ -241,6 +250,7 @@ local function view(state)
     top_bar = ui.top_bar { title = t("title"), back = true },
     body = ui.list { spacing_dp = 13, items = items },
     viewer = viewer(state),
+    dialog = delete_dialog(state),
   }
 end
 
@@ -251,14 +261,18 @@ return {
 
   on_shortcut = take,
 
+  -- The extension's own switch in kirizuku is what turns it off, so opening it is all that it takes.
   init = function()
-    return show_opened(read_status { busy = false })
+    local state = show_opened(read_status { busy = false })
+    if state.listening or not state.shizuku_running then return state end
+    return listen_now(state)
   end,
 
   update = function(state, event)
     if event.type == "resume" then return show_opened(read_status(state)) end
     if event.type == "click" then
       if event.id == "take" then return run(state, take) end
+      if event.id == "allow" then return listen_now(state) end
       if event.id == "viewer:close" then
         state.viewing = nil
         return state
@@ -268,7 +282,17 @@ return {
         return state
       end
       if event.id == "delete" and state.viewing then
-        call(kiri.storage.delete, state.shots[index_of(state.shots, state.viewing)])
+        state.deleting = state.shots[index_of(state.shots, state.viewing)].name
+        return state
+      end
+      if event.id == "delete_dialog:confirm" and state.deleting then
+        local name = state.deleting
+        state.deleting = nil
+        call(kiri.storage.delete, { name = name })
+        return state
+      end
+      if event.id == "delete_dialog:dismiss" then
+        state.deleting = nil
         return state
       end
       local shot = string.match(event.id, "^shot:(.+)$")
@@ -284,11 +308,6 @@ return {
     elseif event.type == "change" and (is_cue(event.id) or event.id == STEALTH_PREF) then
       state[event.id] = event.value == true
       kiri.prefs.set { key = event.id, value = state[event.id] }
-    elseif event.type == "change" and event.id == "enabled" then
-      if event.value ~= true then return run(state, kiri.shortcuts.clear) end
-      return run(state, function()
-        listen(state.event)
-      end)
     end
     return state
   end,

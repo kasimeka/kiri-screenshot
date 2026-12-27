@@ -6,11 +6,11 @@ It needs kirizuku 2.7.0 or newer, with the service running. It uses the public [
 
 ## Installing
 
-Download `fxckmiui-screenshot.zip` from the [latest release](https://github.com/kasimeka/kiri-screenshot/releases/latest) and open it with kirizuku, or add this repository in **Extensions -> Manage extensions**. Then open **Screenshot**, turn on the switch and choose **Always allow**.
+Download `fxckmiui-screenshot.zip` from the [latest release](https://github.com/kasimeka/kiri-screenshot/releases/latest) and open it with kirizuku, or add this repository in **Extensions -> Manage extensions**. Then open **Screenshot** and choose **Always allow**.
 
 ## What the buttons do
 
-- **Power and volume down** takes a PNG. The phone's own screenshot waits meanwhile: it only comes when you hold the buttons for 3 seconds, which also works if kirizuku was killed. Turning the switch off puts the usual timing back. On newer Android versions (17 is one, 15 is not) only a service started with root may do that; without it you get both screenshots, and the extension says so.
+- **Power and volume down** takes a PNG. The phone's own screenshot waits meanwhile: it only comes when you hold the buttons for 3 seconds, which also works if kirizuku was killed. Turning the extension off puts the usual timing back. On newer Android versions (17 is one, 15 is not) only a service started with root may do that; without it you get both screenshots, and the extension says so.
 - **Volume up and volume down** takes a PNG too, and the volume may move one step.
 
 The screen flashes with each screenshot. A notification with a preview and buttons to edit, share and delete the picture, and the shutter sound, each have a switch. None of it is in the picture.

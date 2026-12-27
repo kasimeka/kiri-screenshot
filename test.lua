@@ -6,8 +6,7 @@ local STORED = { uri = "content://kiri/a.png", name = "a.png" }
 
 -- Mounts the extension over a phone that remembers its shortcut and settings.
 local function with_phone(t, overrides, fn)
-  local phone =
-    { events = {}, prefs = {}, shown = {}, taken = 0, always_allowed = true, stored = {} }
+  local phone = { events = {}, prefs = {}, shown = {}, taken = 0, stored = {} }
   t.with_host(function(namespace, name, args)
     local path = namespace .. "." .. name
     if overrides[path] then return overrides[path](phone, args) end
@@ -22,7 +21,7 @@ local function with_phone(t, overrides, fn)
     elseif path == "shortcuts.clear" then
       phone.events = {}
     elseif path == "screenshot.status" then
-      return { shizuku_running = true, always_allowed = phone.always_allowed }
+      return { shizuku_running = true, always_allowed = true }
     elseif path == "screenshot.take" then
       phone.taken = phone.taken + 1
       phone.cues = args
@@ -75,15 +74,12 @@ end
 local strings = require("src.strings.en")
 
 return {
-  ["the switch takes the buttons and gives them back"] = function(t)
+  ["opening it takes the buttons"] = function(t)
     with_phone(t, {}, function(host, phone)
-      t.eq(ext.is_active(), false)
-      change(host, "enabled", true)
       t.eq(phone.events[1], "power_volume_down")
       t.eq(ext.is_active(), true)
       t.eq(shows(host, strings.system_waits), true)
-      change(host, "enabled", false)
-      t.eq(#phone.events, 0)
+      t.eq(shows(host, strings.allow), false)
       t.eq(host.get_state().busy, false)
     end)
   end,
@@ -94,32 +90,38 @@ return {
         return { events = phone.events, shizuku_running = true, system_action_waits = false }
       end,
     }, function(host)
-      t.eq(shows(host, strings.system_too), false)
-      change(host, "enabled", true)
       t.eq(shows(host, strings.system_too), true)
       host.send(ext, { type = "click", id = "event:volume_up_down" })
       t.eq(shows(host, strings.system_too), false)
     end)
   end,
 
-  ["a refused permission leaves the buttons alone"] = function(t)
+  ["a refused permission leaves the buttons alone until it is given"] = function(t)
+    local refused = true
     with_phone(t, {
       ["screenshot.check"] = function()
-        return t.fail("denied")
+        return refused and t.fail("denied") or nil
       end,
     }, function(host, phone)
-      change(host, "enabled", true)
       t.eq(#phone.events, 0)
-      t.eq(host.get_state().enabled, false)
+      t.eq(ext.is_active(), false)
       t.eq(#host.toasts, 0)
+      refused = false
+      host.send(ext, { type = "click", id = "allow" })
+      t.eq(phone.events[1], "power_volume_down")
+      t.eq(shows(host, strings.allow), false)
     end)
   end,
 
   ["says when a press will not be allowed to take one"] = function(t)
-    with_phone(t, {}, function(host, phone)
-      phone.always_allowed = false
-      change(host, "enabled", true)
+    with_phone(t, {
+      ["screenshot.status"] = function()
+        return { shizuku_running = true, always_allowed = false }
+      end,
+    }, function(host, phone)
+      t.eq(phone.events[1], "power_volume_down")
       t.eq(shows(host, strings.always_allow), true)
+      t.eq(shows(host, strings.allow), true)
     end)
   end,
 
@@ -166,7 +168,15 @@ return {
       t.eq(phone.shared, "a.png")
       phone.opened = nil
       host.send(ext, { type = "click", id = "delete" })
+      t.eq(#phone.stored, 2)
+      host.send(ext, { type = "click", id = "delete_dialog:dismiss" })
+      t.eq(host.view(ext).dialog, nil)
+      t.eq(#phone.stored, 2)
+      host.send(ext, { type = "click", id = "delete" })
+      host.send(ext, { type = "click", id = "delete_dialog:confirm" })
       t.eq(#phone.stored, 1)
+      t.eq(phone.stored[1].name, "b.png")
+      t.eq(host.view(ext).dialog, nil)
       t.eq(host.view(ext).viewer, nil)
       host.send(ext, { type = "click", id = "shot:u:2" })
       t.eq(host.view(ext).viewer.index, 1)
@@ -175,14 +185,11 @@ return {
     end)
   end,
 
-  ["other buttons are kept while off, and used at once while on"] = function(t)
+  ["other buttons are used at once and kept"] = function(t)
     with_phone(t, {}, function(host, phone)
       host.send(ext, { type = "click", id = "event:volume_up_down" })
-      t.eq(#phone.events, 0)
-      change(host, "enabled", true)
       t.eq(phone.events[1], "volume_up_down")
-      host.send(ext, { type = "click", id = "event:power_volume_down" })
-      t.eq(phone.events[1], "power_volume_down")
+      t.eq(phone.prefs.event, "volume_up_down")
     end)
   end,
 
