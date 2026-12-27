@@ -59,6 +59,8 @@ local function take()
     text = t("saved_detail", shot.width_px, shot.height_px),
     image_uri = shot.uri,
     open_uri = shot.uri,
+    share_uri = shot.uri,
+    edit_uri = shot.uri,
   }
 end
 

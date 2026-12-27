@@ -1,7 +1,7 @@
 return {
   id = "fxckmiui-screenshot",
   name = "Screenshot",
-  version = "1.0.0",
+  version = "1.1.0",
   description = "Lossless PNG screenshots with the phone's own buttons, instead of MIUI's JPEGs",
   translations = {
     ["zh-Hans"] = {

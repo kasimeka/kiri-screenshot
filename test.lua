@@ -130,6 +130,8 @@ return {
       t.eq(phone.taken, 1)
       t.eq(phone.shown[1].image_uri, SHOT.uri)
       t.eq(phone.shown[1].open_uri, SHOT.uri)
+      t.eq(phone.shown[1].share_uri, SHOT.uri)
+      t.eq(phone.shown[1].edit_uri, SHOT.uri)
       change(host, "notify", false)
       ext.on_shortcut { event = "power_volume_down" }
       t.eq(phone.taken, 2)
