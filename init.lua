@@ -61,6 +61,7 @@ local function take()
     open_uri = shot.uri,
     share_uri = shot.uri,
     edit_uri = shot.uri,
+    delete_uri = shot.uri,
   }
 end
 

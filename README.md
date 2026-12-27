@@ -13,7 +13,7 @@ Download `fxckmiui-screenshot.zip` from the [latest release](https://github.com/
 - **Power and volume down** takes a PNG. The phone's own screenshot waits meanwhile: it only comes when you hold the buttons for 3 seconds, which also works if kirizuku was killed. Turning the switch off puts the usual timing back. On newer Android versions (17 is one, 15 is not) only a service started with root may do that; without it you get both screenshots, and the extension says so.
 - **Volume up and volume down** takes a PNG too, and the volume may move one step.
 
-A notification with a preview and buttons to share and edit the picture, a band of light down the screen and the shutter sound tell you that it worked; each has a switch, and none is in the picture.
+A notification with a preview and buttons to edit, share and delete the picture, a flash of the screen and the shutter sound tell you that it worked; each has a switch, and none is in the picture.
 
 Each button alone does what it always did. Apps that forbid screenshots come out black.
 
