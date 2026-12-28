@@ -84,6 +84,17 @@ return {
     end)
   end,
 
+  ["the page is empty until the phone has answered"] = function(t)
+    t.with_host(function(_, name)
+      return name == "list" and t.page {} or name == "status" and {} or nil
+    end, function(host)
+      host.set_state(ext.init())
+      t.eq(host.view(ext).body, nil)
+      host.flush()
+      t.eq(shows(host, strings.shizuku_stopped), true)
+    end)
+  end,
+
   ["says so when the phone takes its own screenshot too"] = function(t)
     with_phone(t, {
       ["shortcuts.status"] = function(phone)

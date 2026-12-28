@@ -24,27 +24,6 @@ local function is_cue(id)
   return false
 end
 
-local function read_status(state)
-  local shortcut = kiri.value(kiri.shortcuts.status(), {})
-  local screenshot = kiri.value(kiri.screenshot.status(), {})
-  local notifications = kiri.value(kiri.notifications.status(), {})
-  local listening_for = (shortcut.events or {})[1]
-  state.listening = listening_for ~= nil
-  state.event = listening_for or pref(EVENT_PREF, EVENT.power_volume_down)
-  state.system_waits = shortcut.system_action_waits == true
-  state.shizuku_running = screenshot.shizuku_running == true
-  state.always_allowed = screenshot.always_allowed == true
-  for _, cue in ipairs(CUES) do
-    state[cue] = pref(cue, true)
-  end
-  state.may_notify = notifications.allowed == true
-  state.stealth = pref(STEALTH_PREF, false)
-  local page = kiri.value(kiri.storage.list { limit = PAGE_ROWS }, { items = {}, total = 0 })
-  state.shots = page.items
-  state.shots_total = page.total
-  return state
-end
-
 local function index_of(shots, uri)
   for i, shot in ipairs(shots) do
     if shot.uri == uri then return i end
@@ -52,21 +31,49 @@ local function index_of(shots, uri)
   return nil
 end
 
--- The picture that the notification was tapped for.
-local function show_opened(state)
+-- The picture that the notification was tapped for, shown once the pictures are known.
+local function note_opened(state)
   local opened = kiri.value(kiri.app.opened())
   local file = opened and opened.files[1]
-  if file and index_of(state.shots, file.uri) then state.viewing = file.uri end
-  return state
+  if file then state.to_view = file.uri end
 end
 
-local function commit_status(busy)
-  local state = read_status(kiri.state())
+-- Waits for the phone's answers, so only inside a task.
+local function read_status()
+  local shortcut = kiri.value(kiri.shortcuts.status(), {})
+  local screenshot = kiri.value(kiri.screenshot.status(), {})
+  local notifications = kiri.value(kiri.notifications.status(), {})
+  local page = kiri.value(kiri.storage.list { limit = PAGE_ROWS }, { items = {}, total = 0 })
+  local listening_for = (shortcut.events or {})[1]
+  return {
+    loaded = true,
+    listening = listening_for ~= nil,
+    event = listening_for,
+    system_waits = shortcut.system_action_waits == true,
+    shizuku_running = screenshot.shizuku_running == true,
+    always_allowed = screenshot.always_allowed == true,
+    may_notify = notifications.allowed == true,
+    shots = page.items,
+    shots_total = page.total,
+  }
+end
+
+-- What the user did while the phone was asked stays.
+local function commit_status(status, busy)
+  local state = kiri.state()
+  for key, value in pairs(status) do
+    state[key] = value
+  end
+  if state.to_view and index_of(state.shots, state.to_view) then state.viewing = state.to_view end
+  state.to_view = nil
+  if state.viewing and not index_of(state.shots, state.viewing) then state.viewing = nil end
   state.busy = busy
   kiri.commit(state)
 end
 
 -- Where the picture goes is all that a stealth screenshot differs in.
+---@param shot KiriScreenshot
+---@return KiriOk<KiriStoredFile> | KiriOk<KiriGalleryPicture> | KiriErr
 local function save(shot, stealth)
   if stealth then return kiri.storage.write { name = shot.name, stream = shot.stream } end
   return kiri.gallery.save { name = shot.name, folder = GALLERY_FOLDER, stream = shot.stream }
@@ -75,7 +82,11 @@ end
 local function take()
   local stealth = pref(STEALTH_PREF, false)
   local taken = kiri.screenshot.take { sound = pref("sound", true) }
-  local saved = taken.ok and save(taken.value, stealth) or taken
+  if not taken.ok then
+    kiri.toast(t("failed", taken.error.message))
+    return
+  end
+  local saved = save(taken.value, stealth)
   if not saved.ok then
     kiri.toast(t("failed", saved.error.message))
     return
@@ -107,7 +118,7 @@ local function run(state, work)
   state.busy = true
   kiri.spawn(function()
     work()
-    commit_status(false)
+    commit_status(read_status(), false)
   end)
   return state
 end
@@ -131,9 +142,7 @@ local function call(run, shot)
   kiri.spawn(function()
     local result = run { names = { shot.name } }
     if not result.ok then kiri.toast(result.error.message) end
-    local state = read_status(kiri.state())
-    if state.viewing and not index_of(state.shots, state.viewing) then state.viewing = nil end
-    kiri.commit(state)
+    commit_status(read_status(), kiri.state().busy)
   end)
 end
 
@@ -181,6 +190,8 @@ local function stealth_rows(state)
 end
 
 local function view(state)
+  local top_bar = ui.top_bar { title = t("title"), back = true }
+  if not state.loaded then return ui.screen { top_bar = top_bar } end
   local ready = state.shizuku_running and not state.busy
   local items = {}
   if not state.shizuku_running then items[#items + 1] = ui.note { text = t("shizuku_stopped") } end
@@ -247,7 +258,7 @@ local function view(state)
   end
 
   return ui.screen {
-    top_bar = ui.top_bar { title = t("title"), back = true },
+    top_bar = top_bar,
     body = ui.list { spacing_dp = 13, items = items },
     viewer = viewer(state),
     dialog = delete_dialog(state),
@@ -259,17 +270,43 @@ return {
     return #(kiri.value(kiri.shortcuts.status(), {}).events or {}) > 0
   end,
 
-  on_shortcut = take,
+  on_shortcut = function(_)
+    take()
+  end,
 
   -- The extension's own switch in kirizuku is what turns it off, so opening it is all that it takes.
   init = function()
-    local state = show_opened(read_status { busy = false })
-    if state.listening or not state.shizuku_running then return state end
-    return listen_now(state)
+    local state = {
+      busy = true,
+      event = pref(EVENT_PREF, EVENT.power_volume_down),
+      stealth = pref(STEALTH_PREF, false),
+    }
+    for _, cue in ipairs(CUES) do
+      state[cue] = pref(cue, true)
+    end
+    note_opened(state)
+    kiri.spawn(function()
+      local status = read_status()
+      if status.shizuku_running and not status.listening then
+        commit_status(status, true)
+        listen(state.event)
+        status = read_status()
+      end
+      commit_status(status, false)
+    end)
+    return state
   end,
 
   update = function(state, event)
-    if event.type == "resume" then return show_opened(read_status(state)) end
+    if event.type == "resume" then
+      note_opened(state)
+      if not state.busy then
+        kiri.latest("status", function()
+          commit_status(read_status(), kiri.state().busy)
+        end)
+      end
+      return state
+    end
     if event.type == "click" then
       if event.id == "take" then return run(state, take) end
       if event.id == "allow" then return listen_now(state) end
