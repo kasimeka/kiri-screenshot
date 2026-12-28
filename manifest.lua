@@ -1,7 +1,7 @@
 return {
   id = "fxckmiui-screenshot",
   name = "Screenshot",
-  version = "1.3.1",
+  version = "1.4.0",
   repo = "kasimeka/kiri-screenshot",
   description = "Lossless PNG screenshots with the phone's own buttons, instead of MIUI's JPEGs",
   translations = {
@@ -11,7 +11,7 @@ return {
     },
   },
   icon = "outlined.image",
-  api = 5,
+  api = 6,
   min_sdk = 30,
   entry = "init.lua",
   capabilities = {

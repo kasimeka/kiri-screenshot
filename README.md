@@ -2,7 +2,7 @@
 
 Lossless PNG screenshots with the phone's own buttons, as a sandboxed **Lua 5.4.9** extension for [kirizuku](https://github.com/kasimeka/kirizuku). HyperOS and MIUI save compressed JPEGs; this saves what is on the screen, in `DCIM/Screenshots`.
 
-It needs kirizuku 2.7.0 or newer, with the service running. It uses the public [extension API](https://github.com/kasimeka/kirizuku/blob/main/docs/lua-extensions.md) and nothing else, and replaces [shizuku-screenshot](https://github.com/kasimeka/shizuku-screenshot).
+It needs kirizuku 2.12.0 or newer, with the service running. It uses the public [extension API](https://github.com/kasimeka/kirizuku/blob/main/docs/lua-extensions.md) and nothing else, and replaces [shizuku-screenshot](https://github.com/kasimeka/shizuku-screenshot).
 
 ## Installing
 
