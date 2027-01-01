@@ -52,6 +52,9 @@ local function read_status()
     system_waits = shortcut.system_action_waits == true,
     shizuku_running = screenshot.shizuku_running == true,
     always_allowed = screenshot.always_allowed == true,
+    protected_note = not screenshot.protected_supported and "protected"
+      or screenshot.protected_always_allowed and "protected_shown"
+      or "protected_asks",
     may_notify = notifications.allowed == true,
     shots = page.items,
     shots_total = page.total,
@@ -79,9 +82,21 @@ local function save(shot, stealth)
   return kiri.gallery.save { name = shot.name, folder = GALLERY_FOLDER, stream = shot.stream }
 end
 
+-- With protected windows where that is allowed for good, as a press cannot ask. A phone on which it fails still gives the
+-- rest of the screen.
+local function shoot()
+  local sound = pref("sound", true)
+  local status = kiri.value(kiri.screenshot.status(), {})
+  if status.protected_supported and status.protected_always_allowed then
+    local taken = kiri.screenshot.take { sound = sound, protected = true }
+    if taken.ok then return taken end
+  end
+  return kiri.screenshot.take { sound = sound }
+end
+
 local function take()
   local stealth = pref(STEALTH_PREF, false)
-  local taken = kiri.screenshot.take { sound = pref("sound", true) }
+  local taken = shoot()
   if not taken.ok then
     kiri.toast(t("failed", taken.error.message))
     return
@@ -109,6 +124,9 @@ end
 local function listen(event)
   -- A press cannot ask for the permission, so this does.
   local allowed = kiri.screenshot.check()
+  if allowed.ok and kiri.value(kiri.screenshot.status(), {}).protected_supported then
+    kiri.screenshot.check { protected = true }
+  end
   local result = allowed.ok and kiri.shortcuts.set { events = { event } } or allowed
   if not result.ok and result.error.code ~= "denied" then kiri.toast(result.error.message) end
 end
@@ -121,6 +139,12 @@ local function run(state, work)
     commit_status(read_status(), false)
   end)
   return state
+end
+
+local function allow_protected(state)
+  return run(state, function()
+    kiri.screenshot.check { protected = true }
+  end)
 end
 
 local function listen_now(state)
@@ -138,9 +162,9 @@ local function choose_event(state, event)
   end)
 end
 
-local function call(run, shot)
+local function call(act, shot)
   kiri.spawn(function()
-    local result = run { names = { shot.name } }
+    local result = act { names = { shot.name } }
     if not result.ok then kiri.toast(result.error.message) end
     commit_status(read_status(), kiri.state().busy)
   end)
@@ -249,8 +273,18 @@ local function view(state)
   end
   items[#items + 1] = ui.button { id = "take", label = t("take_now"), enabled = ready }
   items[#items + 1] = ui.note {
-    text = t(state.stealth and "saved_where_stealth" or "saved_where") .. "\n" .. t("protected"),
+    text = t(state.stealth and "saved_where_stealth" or "saved_where") .. "\n" .. t(
+      state.protected_note
+    ),
   }
+  if state.protected_note == "protected_asks" then
+    items[#items + 1] = ui.button {
+      id = "allow_protected",
+      label = t("allow_protected"),
+      quiet = true,
+      enabled = ready,
+    }
+  end
 
   if state.shots_total > 0 then
     items[#items + 1] = ui.section_header { text = t("stealth_shots", state.shots_total) }
@@ -310,6 +344,7 @@ return {
     if event.type == "click" then
       if event.id == "take" then return run(state, take) end
       if event.id == "allow" then return listen_now(state) end
+      if event.id == "allow_protected" then return allow_protected(state) end
       if event.id == "viewer:close" then
         state.viewing = nil
         return state

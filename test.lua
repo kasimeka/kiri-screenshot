@@ -73,7 +73,67 @@ end
 
 local strings = require("src.strings.en")
 
+local function as_root()
+  return {
+    shizuku_running = true,
+    always_allowed = true,
+    protected_supported = true,
+    protected_always_allowed = true,
+  }
+end
+
 return {
+  ["under root protected windows show"] = function(t)
+    with_phone(t, { ["screenshot.status"] = as_root }, function(host, phone)
+      host.send(ext, { type = "click", id = "take" })
+      t.eq(phone.cues.protected, true)
+      t.eq(shows(host, strings.allow), false)
+    end)
+  end,
+
+  ["who refuses protected windows gets the rest of the screen, and only the button asks again"] = function(
+    t
+  )
+    local asked = {}
+    local checked = {}
+    with_phone(t, {
+      ["screenshot.status"] = function()
+        local status = as_root()
+        status.protected_always_allowed = false
+        return status
+      end,
+      ["screenshot.check"] = function(_, args)
+        checked[#checked + 1] = (args or {}).protected == true
+        return checked[#checked] and t.fail("denied") or nil
+      end,
+      ["screenshot.take"] = function(_, args)
+        asked[#asked + 1] = args.protected == true
+        return SHOT
+      end,
+    }, function(host, phone)
+      t.eq(shows(host, strings.allow), false)
+      local before = #checked
+      host.send(ext, { type = "click", id = "take" })
+      t.deep_eq(asked, { false })
+      t.eq(phone.saved.name, "a.png")
+      t.eq(#checked, before)
+      host.send(ext, { type = "click", id = "allow_protected" })
+      t.eq(checked[#checked], true)
+    end)
+  end,
+
+  ["a phone that cannot show protected windows still takes the rest"] = function(t)
+    with_phone(t, {
+      ["screenshot.status"] = as_root,
+      ["screenshot.take"] = function(_, args)
+        return args.protected and t.fail("failed") or SHOT
+      end,
+    }, function(host, phone)
+      host.send(ext, { type = "click", id = "take" })
+      t.eq(phone.saved.name, "a.png")
+    end)
+  end,
+
   ["opening it takes the buttons"] = function(t)
     with_phone(t, {}, function(host, phone)
       t.eq(phone.events[1], "power_volume_down")

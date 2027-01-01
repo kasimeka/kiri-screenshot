@@ -2,7 +2,7 @@
 
 Lossless PNG screenshots with the phone's own buttons, as a sandboxed **Lua 5.4.9** extension for [kirizuku](https://github.com/kasimeka/kirizuku). HyperOS and MIUI save compressed JPEGs; this saves what is on the screen, in `DCIM/Screenshots`.
 
-It needs kirizuku 2.12.0 or newer, with the service running. It uses the public [extension API](https://github.com/kasimeka/kirizuku/blob/main/docs/lua-extensions.md) and nothing else, and replaces [shizuku-screenshot](https://github.com/kasimeka/shizuku-screenshot).
+It needs kirizuku 3.2.0 or newer, with the service running. It uses the public [extension API](https://github.com/kasimeka/kirizuku/blob/main/docs/lua-extensions.md) and nothing else, and replaces [shizuku-screenshot](https://github.com/kasimeka/shizuku-screenshot).
 
 ## Installing
 
@@ -17,7 +17,9 @@ The screen flashes with each screenshot. A notification with a preview and butto
 
 With **Stealth screenshots** on, the pictures stay inside kirizuku: the gallery and other apps do not see them, and you look through, share or delete them on the extension's own screen. With power and volume down, a phone that also takes its own screenshot still saves that one where every app sees it.
 
-Each button alone does what it always did. Apps that forbid screenshots come out black.
+Each button alone does what it always did.
+
+Apps that forbid screenshots come out black. On Android 12 and newer, with the service started as root, the extension can show them too, once you choose “Always allow”. If you refuse, they stay black, and **Show them too** asks again.
 
 ## Structure
 
